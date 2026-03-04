@@ -11,6 +11,7 @@ type Service struct {
 	unregister chan *Client
 	broadcast  chan Message
 	history []Message
+	done chan struct{}
 }
 
 func NewService() *Service {
@@ -20,6 +21,7 @@ func NewService() *Service {
 		unregister: make(chan *Client),
 		broadcast: make(chan Message),
 		history: make([]Message, 0),
+		done: make(chan struct{}),
 	}
 }
 
@@ -27,6 +29,15 @@ func NewService() *Service {
 func (s *Service) Run() {
 	for {
 		select {
+		// The done case allows for cleanly exiting the Run loop. Without this, if you set up graceful shutdown for server, you might leak
+		// goroutines (by forgeting to close the send channels)
+		case <-s.done:
+			// Clean up before exiting
+			for c := range s.clients {
+				close(c.send)
+			}
+			return
+
 		case client := <-s.register:
 			s.clients[client] = struct{}{}
 
@@ -96,4 +107,9 @@ func (s *Service) Unregister(client *Client) {
 
 func (s *Service) Broadcast(msg Message) {
 	s.broadcast <- msg
+}
+
+// Stop allows for cleanly exiting the Run loop
+func (s *Service) Stop() {
+	close(s.done)
 }
