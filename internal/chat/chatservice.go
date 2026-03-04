@@ -8,7 +8,7 @@ type Service struct {
 	history []Message
 }
 
-func New() *Service {
+func NewService() *Service {
 	return &Service{
 		clients: make(map[*Client]struct{}),
 		register: make(chan *Client),
@@ -17,3 +17,8 @@ func New() *Service {
 		history: make([]Message, 0),
 	}
 }
+
+func (s *Service) Run() {}
+func (s *Service) Register(client *Client) {}
+func (s *Service) Unregister(client *Client) {}
+func (s *Service) Broadcast(msg Message)

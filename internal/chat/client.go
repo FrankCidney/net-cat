@@ -7,3 +7,11 @@ type Client struct {
 	conn net.Conn
 	send chan Message
 }
+
+func NewClient(name string, conn net.Conn) *Client {
+	return &Client{
+		Name: name,
+		conn: conn,
+		send: make(chan Message),
+	}
+}
