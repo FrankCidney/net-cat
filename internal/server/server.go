@@ -5,10 +5,11 @@ import (
 	"net-cat/internal/chat"
 )
 
-func startServer(port string) {
+func StartServer(port string) {
 	if port == "" {
 		port = "8989"
 	}
+	port = ":" + port
 	ln, _ := net.Listen("tcp", port)
 	chatService := chat.NewService()
 	for {
