@@ -33,6 +33,7 @@ func NewService() *Service {
 
 var (
 	ErrClientLimitExceeded = errors.New("client limit exceeded")
+	ErrNameAlreadyExists = errors.New("a client with that name already exists")
 )
 
 // Run runs forever, waiting for specified events to occur, then performs an action
@@ -48,15 +49,28 @@ func (s *Service) Run() {
 			}
 			return
 
-		case client := <-s.register:
-			// TODO: Possibly add duplicate name check
+		case req := <-s.register:
+			client := req.client
+
+			// Reject duplicate names
+			for c := range s.clients {
+				if c.Name == client.Name {
+					req.resp <- ErrNameAlreadyExists
+					continue
+				}
+			}
 
 			// Accept only 10 clients max
 			if len(s.clients) >= 10 {
-				return 
+				req.resp <- ErrClientLimitExceeded
+				continue				
 			}
 
+			// Register the client in the clients map
 			s.clients[client] = struct{}{}
+
+			// Reply with a nil error to confirm client was registered
+			req.resp <- nil
 
 			// Send chat history to new client
 			for _, msg := range s.history {
@@ -116,8 +130,14 @@ func (s *Service) Run() {
 	}
 }
 
-func (s *Service) Register(client *Client) {
-	s.register <- client
+func (s *Service) Register(client *Client) error {
+	req := registerRequest{
+		client: client,
+		resp: make(chan error),
+	}
+	s.register <- req
+
+	return <-req.resp
 }
 
 func (s *Service) Unregister(client *Client) {
