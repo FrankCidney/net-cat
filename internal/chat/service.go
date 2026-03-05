@@ -1,13 +1,19 @@
 package chat
 
 import (
+	"errors"
 	"strings"
 	"time"
 )
 
+type registerRequest struct {
+	client *Client
+	resp chan error
+}
+
 type Service struct {
 	clients    map[*Client]struct{}
-	register   chan *Client
+	register   chan registerRequest
 	unregister chan *Client
 	broadcast  chan Message
 	history []Message
@@ -17,7 +23,7 @@ type Service struct {
 func NewService() *Service {
 	return &Service{
 		clients: make(map[*Client]struct{}),
-		register: make(chan *Client),
+		register: make(chan registerRequest),
 		unregister: make(chan *Client),
 		broadcast: make(chan Message),
 		history: make([]Message, 0),
@@ -25,10 +31,14 @@ func NewService() *Service {
 	}
 }
 
+var (
+	ErrClientLimitExceeded = errors.New("client limit exceeded")
+)
+
 // Run runs forever, waiting for specified events to occur, then performs an action
 func (s *Service) Run() {
 	for {
-		select {
+		select {	
 		// The done case allows for cleanly exiting the Run loop. Without this, if you set up graceful shutdown for server, you might leak
 		// goroutines (by forgeting to close the send channels)
 		case <-s.done:
@@ -39,6 +49,13 @@ func (s *Service) Run() {
 			return
 
 		case client := <-s.register:
+			// TODO: Possibly add duplicate name check
+
+			// Accept only 10 clients max
+			if len(s.clients) >= 10 {
+				return 
+			}
+
 			s.clients[client] = struct{}{}
 
 			// Send chat history to new client
@@ -91,6 +108,8 @@ func (s *Service) Run() {
 			for c := range s.clients {
 				if c.Name != msg.Sender {
 					c.send <- msg
+
+					// TODO: Maybe add continue or disconnect signal for very slow clients
 				}
 			}
 		}
