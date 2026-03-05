@@ -12,6 +12,6 @@ func NewClient(name string, conn net.Conn) *Client {
 	return &Client{
 		Name: name,
 		conn: conn,
-		send: make(chan Message),
+		send: make(chan Message, 30),
 	}
 }
