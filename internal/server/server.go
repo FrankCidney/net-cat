@@ -12,14 +12,5 @@ func StartServer(port string) {
 	port = ":" + port
 	ln, _ := net.Listen("tcp", port)
 	defer ln.Close()
-	chatService := chat.NewService()
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			continue
-		}
-		
-		go HandleConnection(conn, chatService)
-		_ = conn
-	}
+	chat.HandleConnection(ln)
 }

@@ -10,6 +10,7 @@ import (
 
 // this fucntion does multiple tasks : create the history file if it dosn't exist, start listening on channel, accepts clients (<10), also handles clients/messages.
 func HandleConnection(listner net.Listener) {
+	if err := os.MkdirAll("assets", 0o755); err != nil { fmt.Println("Error creating assets dir:", err); return }
 	file, err := os.Create("assets/history.txt")
 	if err != nil { fmt.Println("Error creating file:", err); return }
 	file.Close()
