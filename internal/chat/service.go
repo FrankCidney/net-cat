@@ -36,6 +36,23 @@ var (
 	ErrNameAlreadyExists = errors.New("a client with that name already exists")
 )
 
+// Helper function for broadcasting messages. If a client is too slow and their buffer fills
+// it disconnects them by closing their send channel
+func (s *Service) broadcastMessage(msg Message, exclude *Client) {
+	for c := range s.clients {
+		if c == exclude {
+			continue
+		}
+
+		select {
+		case c.send <- msg:
+		default:
+			delete(s.clients, c)
+			close(c.send)
+		}	
+	}
+}
+
 // Run runs forever, waiting for specified events to occur, then performs an action
 func (s *Service) Run() {
 	for {
@@ -86,11 +103,7 @@ func (s *Service) Run() {
 
 			s.history = append(s.history, msg)
 
-			for c := range s.clients {	
-				if c != client {
-					c.send <- msg
-				}
-			}
+			s.broadcastMessage(msg, client)	
 
 		case client := <-s.unregister:
 			if _, ok := s.clients[client]; ok {
@@ -106,9 +119,7 @@ func (s *Service) Run() {
 				
 				s.history = append(s.history, msg)
 
-				for c := range s.clients {
-					c.send <- msg
-				}
+				s.broadcastMessage(msg, nil)	
 			} 
 
 		case msg := <-s.broadcast:
@@ -121,9 +132,12 @@ func (s *Service) Run() {
 
 			for c := range s.clients {
 				if c.Name != msg.Sender {
-					c.send <- msg
-
-					// TODO: Maybe add continue or disconnect signal for very slow clients
+					select {
+					case c.send <- msg:
+					default:
+						delete(s.clients, c)
+						close(c.send)
+					}
 				}
 			}
 		}
