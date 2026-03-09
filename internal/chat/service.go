@@ -84,7 +84,7 @@ func (s *Service) Run() {
 				Content: client.Name + " has joined our chat.",
 			}
 
-			s.history = append(s.history, msg)
+			s.history = append(s.historyc, msg)
 
 			for c := range s.clients {	
 				if c != client {
