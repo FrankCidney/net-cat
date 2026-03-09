@@ -2,6 +2,7 @@ package server
 
 import (
 	"net"
+
 	"net-cat/internal/chat"
 )
 
@@ -12,5 +13,15 @@ func StartServer(port string) {
 	port = ":" + port
 	ln, _ := net.Listen("tcp", port)
 	defer ln.Close()
-	chat.HandleConnection(ln)
+	chatService := chat.NewService()
+	go chatService.Run()
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			continue
+		}
+
+		go chat.HandleConnection(conn, chatService)
+		_ = conn
+	}
 }
