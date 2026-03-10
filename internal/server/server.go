@@ -2,6 +2,7 @@ package server
 
 import (
 	"net"
+
 	"net-cat/internal/chat"
 	"fmt"
 )
@@ -15,6 +16,7 @@ func StartServer(port string) {
 	fmt.Printf("Server started on port %s\n", port)
 	defer ln.Close()
 	chatService := chat.NewService()
+	go chatService.Run()
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
