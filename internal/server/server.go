@@ -23,6 +23,6 @@ func StartServer(port string) {
 			continue
 		}
 		
-		go HandleConnection(conn, chatService)
+		go chat.HandleConnection(conn, chatService)
 	}
 }
