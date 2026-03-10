@@ -35,7 +35,7 @@ func HandleConnection(con net.Conn, s *Service) {
 	scanner := bufio.NewScanner(con)
 	for scanner.Scan() {
 		name = scanner.Text()
-		client, err := HandleRegister(name, con, s)
+		client, err := handle_validation(name, s)
 		Client = client
 		if err != nil {
 			if errors.Is(err, ErrEmptyName) {
@@ -54,6 +54,29 @@ func HandleConnection(con net.Conn, s *Service) {
 		}
 		break
 	}
+
+	groups := s.GetGroups()
+	if len(groups) > 0 {
+		fmt.Fprint(con, "Select a group to join by typing its number.\n To create a new group, type its name.\nAvailable groups:\n")
+		for i, group := range groups {
+			fmt.Fprintf(con, " %d: %s\n", i+1, group)
+		}
+	} else {
+		fmt.Fprint(con, "No groups currently exist. Please create one by typing its name.\n")
+	}
+
+	var GroupChoice string
+	for scanner.Scan() {
+		GroupChoice = scanner.Text()
+		if GroupChoice == "" {
+			fmt.Fprint(con, "Please enter a valid group name:\n")
+			continue
+		}
+		HandleRegister(name, GroupChoice, con, s)
+		
+		break
+	}
+	
 	go HandleWrite(Client)
 	Handlemessage(Client, s)
 }
