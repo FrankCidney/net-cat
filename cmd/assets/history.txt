@@ -1,0 +1,10 @@
+[42mpeter has joined our chat...[0m
+[42mjane has joined our chat...[0m
+[jane]: hi
+[41mjane has left our chat...[0m
+[42mjohn has joined our chat...[0m
+[john]: hi
+[42mkim has joined our chat...[0m
+[41mjohn has left our chat...[0m
+[41mpeter has left our chat...[0m
+[41mkim has left our chat...[0m

@@ -1,5 +1,14 @@
 package main
-import "net-cat/internal/server"
+import (
+	"os"
+	"net-cat/internal/server"
+)
 func main() {
-	server.StartServer("")
+	args := os.Args
+	if len(args) == 2 {
+		port := args[1]
+		server.StartServer(port)
+	} else {
+		server.StartServer("")
+	}
 }
