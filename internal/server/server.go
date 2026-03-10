@@ -20,6 +20,5 @@ func StartServer(port string) {
 		}
 		
 		go HandleConnection(conn, chatService)
-		_ = conn
 	}
 }
