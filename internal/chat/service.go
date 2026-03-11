@@ -301,7 +301,7 @@ func (s *Service) Register(client *Client) error {
 	return <-req.resp
 }
 
-func (s *Service) Join(client *Client, groupName string) error {
+func (s *Service) JoinGroup(client *Client, groupName string) error {
 	req := joinGroupRequest{
 		client:    client,
 		groupName: groupName,
@@ -333,6 +333,16 @@ func (s *Service) Rename(client *Client, newName string) error {
 	s.rename <- req
 
 	return <-req.resp
+}
+
+func (s *Service) GroupList() []string {
+	groups := make([]string, 0)
+	
+	for groupName, _ := range s.groups {
+		groups = append(groups, groupName)
+	}
+
+	return groups
 }
 
 // Stop allows for cleanly exiting the Run loop
