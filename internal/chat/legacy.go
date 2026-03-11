@@ -13,25 +13,57 @@ var (
 	ErrInvalidName = fmt.Errorf("Name must not contain spaces\n[ENTER YOUR NAME]:")
 )
 
-// Valid_Name validates a username: non-empty, no spaces, and unique among current users
-func HandleRegister(name string, con net.Conn, s *Service) (*Client, error) {
-
-	trimmed := strings.TrimSpace(name)
-	if trimmed == "" {
-		return nil, ErrEmptyName
-	}
-	if strings.ContainsAny(trimmed, " \t\n\r") {
-		return nil, ErrInvalidName
-	}
-
-	client := NewClient(name, con)
-
+func register(client *Client, s *Service) error {
 	err := s.Register(client)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return client, nil
+	return nil
 }
+
+// Valid_Name validates a username: non-empty, no spaces, and unique among current users
+// func handle_name_validation(name string) error {
+// 	trimmed := strings.TrimSpace(name)
+// 	if trimmed == "" {
+// 		return ErrEmptyName
+// 	}
+// 	if strings.ContainsAny(trimmed, " \t\n\r") {
+// 		return ErrInvalidName
+// 	}
+// 	return nil
+// }
+
+// HandleRegister validates the username and registers the client with the service
+// func HandleRegister(name string, groupName string, con net.Conn, s *Service) (*Client, error) {
+// 	group := NewGroup(groupName)
+// 	client := NewClient(name, con, group)
+
+// 	err := s.Register(client)
+// 	if err != nil {
+// 		return nil, err
+// 	}
+// 	return client, nil
+// }
+
+
+// func HandleRegister(name string, con net.Conn, s *Service) (*Client, error) {
+
+// 	trimmed := strings.TrimSpace(name)
+// 	if trimmed == "" {
+// 		return nil, ErrEmptyName
+// 	}
+// 	if strings.ContainsAny(trimmed, " \t\n\r") {
+// 		return nil, ErrInvalidName
+// 	}
+
+// 	client := NewClient(name, con)
+
+// 	err := s.Register(client)
+// 	if err != nil {
+// 		return nil, err
+// 	}
+// 	return client, nil
+// }
 
 // Handlemessage reads lines from a connection and forwards them on the Msg channel
 func Handlemessage(client *Client, s *Service) {
