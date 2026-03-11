@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 )
 
 // this is a function that write the pingWing Message to the user asking him for entering his name, then it scan the name and pass it to the map and to the channel, then it read the history data if exist
@@ -32,51 +33,79 @@ func HandleConnection(con net.Conn, s *Service) {
 
 	var Client *Client
 	name := ""
+	groupName := ""
+	group := NewGroup("default")
+	groupIdx := -1
+	groups := []string{}
+	for groupName := range s.groups {
+		groups = append(groups, groupName)
+	}
 	scanner := bufio.NewScanner(con)
 	for scanner.Scan() {
-		name = scanner.Text()
-		client, err := handle_validation(name, s)
-		Client = client
-		if err != nil {
-			if errors.Is(err, ErrEmptyName) {
-				fmt.Fprint(con, err)
+		if name != "" {
+			name = scanner.Text()
+			if name == "" {
+				fmt.Fprint(con, "Please enter a valid name:\n")
+				name = ""
 				continue
-			} else if errors.Is(err, ErrInvalidName) {
-				fmt.Fprint(con, err)
-				continue
-			} else if errors.Is(err, ErrNameAlreadyExists) {
-				fmt.Fprint(con, err)
-				continue
-			} else if errors.Is(err, ErrClientLimitExceeded) {
-				fmt.Fprint(con, err)
-				return
 			}
+		} else {
+			if len(groups) > 0 {
+				fmt.Fprint(con, "Enter (1) to join a group or (2) to create a new group:\n")
+			} else {
+				fmt.Fprint(con, "No groups available. Please create a new group.\n")
+			}
+			choice := scanner.Text()
+			if choice == "1" && len(groups) > 0 {
+				fmt.Fprint(con, "Available groups:\n")
+				for i, group := range groups {
+					fmt.Fprintf(con, "%d: %s\n", i+1, group)
+				}
+				fmt.Fprint(con, "Enter the number of the group you want to join:\n")
+				groupChoice := scanner.Text()
+				idx, err := strconv.Atoi(groupChoice)
+				if err != nil || idx < 1 || idx > len(groups) {
+					fmt.Fprint(con, "Invalid choice. Please enter a valid number:\n")
+					continue
+				}
+				groupIdx = idx - 1
+				groupName = groups[groupIdx]
+				group = NewGroup(groupName)
+				Client = NewClient(name, con, group)
+				register(Client, s)
+			} else if choice == "2" {
+				fmt.Fprint(con, "Enter the name of the new group:\n")
+				groupName = scanner.Text()
+				if groupName == "" {
+					fmt.Fprint(con, "Please enter a valid group name:\n")
+					continue
+				}
+				groupIdx = len(groups)
+				group = NewGroup(groupName)
+				Client = NewClient(name, con, group)
+				err := register(Client, s)
+				if err != nil {
+					if errors.Is(err, ErrNameAlreadyExists) {
+						fmt.Fprint(con, "A client with that name already exists. Please enter a different name:\n")
+						name = ""
+						continue
+					} else if errors.Is(err, ErrClientLimitExceeded) {
+						fmt.Fprint(con, "Client limit exceeded. Please try again later.\n")
+						return
+					} else {
+						fmt.Fprint(con, "An error occurred during registration. Please try again.\n")
+						return
+					}
+				}
+
+
+			} else {
+				fmt.Fprint(con, "Invalid choice. Please enter (1) or (2):\n")
+				continue
 		}
 		break
 	}
-
-	groups := s.GetGroups()
-	if len(groups) > 0 {
-		fmt.Fprint(con, "Select a group to join by typing its number.\n To create a new group, type its name.\nAvailable groups:\n")
-		for i, group := range groups {
-			fmt.Fprintf(con, " %d: %s\n", i+1, group)
-		}
-	} else {
-		fmt.Fprint(con, "No groups currently exist. Please create one by typing its name.\n")
-	}
-
-	var GroupChoice string
-	for scanner.Scan() {
-		GroupChoice = scanner.Text()
-		if GroupChoice == "" {
-			fmt.Fprint(con, "Please enter a valid group name:\n")
-			continue
-		}
-		HandleRegister(name, GroupChoice, con, s)
-		
-		break
-	}
-	
+}	
 	go HandleWrite(Client)
 	Handlemessage(Client, s)
 }

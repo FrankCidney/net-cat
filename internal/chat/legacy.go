@@ -13,35 +13,37 @@ var (
 	ErrInvalidName = fmt.Errorf("Name must not contain spaces\n[ENTER YOUR NAME]:")
 )
 
-// Valid_Name validates a username: non-empty, no spaces, and unique among current users
-func handle_validation(name string, s *Service) error {
-	trimmed := strings.TrimSpace(name)
-	if trimmed == "" {
-		return ErrEmptyName
-	}
-	if strings.ContainsAny(trimmed, " \t\n\r") {
-		return ErrInvalidName
-	}
-	if s.IsNameTaken(trimmed) {
-		return fmt.Errorf("Name '%s' is already taken\n[ENTER YOUR NAME]:", trimmed)
-	}
-	if s.ClientCount() >= s.MaxClients() {
-		return fmt.Errorf("Client limit exceeded. Please try again later.\n")
+func register(client *Client, s *Service) error {
+	err := s.Register(client)
+	if err != nil {
+		return err
 	}
 	return nil
 }
 
-// HandleRegister validates the username and registers the client with the service
-func HandleRegister(name string, groupName string, con net.Conn, s *Service) (*Client, error) {
-	group := NewGroup(groupName)
-	client := NewClient(name, con, group)
+// Valid_Name validates a username: non-empty, no spaces, and unique among current users
+// func handle_name_validation(name string) error {
+// 	trimmed := strings.TrimSpace(name)
+// 	if trimmed == "" {
+// 		return ErrEmptyName
+// 	}
+// 	if strings.ContainsAny(trimmed, " \t\n\r") {
+// 		return ErrInvalidName
+// 	}
+// 	return nil
+// }
 
-	err := s.Register(client)
-	if err != nil {
-		return nil, err
-	}
-	return client, nil
-}
+// HandleRegister validates the username and registers the client with the service
+// func HandleRegister(name string, groupName string, con net.Conn, s *Service) (*Client, error) {
+// 	group := NewGroup(groupName)
+// 	client := NewClient(name, con, group)
+
+// 	err := s.Register(client)
+// 	if err != nil {
+// 		return nil, err
+// 	}
+// 	return client, nil
+// }
 
 
 // func HandleRegister(name string, con net.Conn, s *Service) (*Client, error) {
