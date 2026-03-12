@@ -2,7 +2,7 @@ package chat
 
 import (
 	"bufio"
-	"errors"
+	// "errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -31,12 +31,10 @@ func HandleConnection(con net.Conn, s *Service) {
 
 	con.Write([]byte("\033[93m" + Ping_Win_Mess + "\033[0m" + "[ENTER YOUR NAME]:"))
 
-	var Client *Client
+	var Client *Client = NewClient("", con, nil)
 	name := ""
-	groupName := ""
-	group := NewGroup("default")
-	groupIdx := -1
 	groups := []string{}
+	createJoinChoice := "0"
 	for groupName := range s.groups {
 		groups = append(groups, groupName)
 	}
@@ -49,62 +47,105 @@ func HandleConnection(con net.Conn, s *Service) {
 				name = ""
 				continue
 			}
-		} else {
-			if len(groups) > 0 {
-				fmt.Fprint(con, "Enter (1) to join a group or (2) to create a new group:\n")
-			} else {
-				fmt.Fprint(con, "No groups available. Please create a new group.\n")
-			}
-			choice := scanner.Text()
-			if choice == "1" && len(groups) > 0 {
-				fmt.Fprint(con, "Available groups:\n")
-				for i, group := range groups {
-					fmt.Fprintf(con, "%d: %s\n", i+1, group)
-				}
-				fmt.Fprint(con, "Enter the number of the group you want to join:\n")
-				groupChoice := scanner.Text()
-				idx, err := strconv.Atoi(groupChoice)
-				if err != nil || idx < 1 || idx > len(groups) {
-					fmt.Fprint(con, "Invalid choice. Please enter a valid number:\n")
-					continue
-				}
-				groupIdx = idx - 1
-				groupName = groups[groupIdx]
-				group = NewGroup(groupName)
-				Client = NewClient(name, con, group)
-				register(Client, s)
-			} else if choice == "2" {
-				fmt.Fprint(con, "Enter the name of the new group:\n")
-				groupName = scanner.Text()
-				if groupName == "" {
-					fmt.Fprint(con, "Please enter a valid group name:\n")
-					continue
-				}
-				groupIdx = len(groups)
-				group = NewGroup(groupName)
-				Client = NewClient(name, con, group)
-				err := register(Client, s)
-				if err != nil {
-					if errors.Is(err, ErrNameAlreadyExists) {
-						fmt.Fprint(con, "A client with that name already exists. Please enter a different name:\n")
-						name = ""
-						continue
-					} else if errors.Is(err, ErrClientLimitExceeded) {
-						fmt.Fprint(con, "Client limit exceeded. Please try again later.\n")
-						return
-					} else {
-						fmt.Fprint(con, "An error occurred during registration. Please try again.\n")
-						return
-					}
-				}
-
-			} else {
-				fmt.Fprint(con, "Invalid choice. Please enter (1) or (2):\n")
+			Client.name = name
+		}
+		if len(groups) == 0 {
+			Client = createJoinGroup(con, s, Client)
+			err := register(Client, s)
+			if err != nil {
+				fmt.Fprint(con, "Error registering client: ", err)
+				createJoinChoice = "0"
 				continue
 			}
 			break
+		} else {
+			if createJoinChoice == "0" {
+				fmt.Fprint(con, "Enter 1 to join existing group or 2 to create new group:\n")
+				if !scanner.Scan() {
+					continue
+				}
+				createJoinChoice = scanner.Text()
+				fmt.Print(createJoinChoice == "1")
+				fmt.Print(createJoinChoice, "hellooo")
+				if createJoinChoice == "1" {
+					fmt.Print("creating")
+					Client = joinGroup(con, s, Client, scanner)
+					err := register(Client, s)
+					if err != nil {
+						fmt.Fprint(con, "Error registering client: ", err)
+						createJoinChoice = "0"
+						continue
+					}
+					fmt.Print("joined: ", Client.group)
+					break
+				} else if createJoinChoice == "2" {
+					Client = createJoinGroup(con, s, Client)
+					err := register(Client, s)
+					if err != nil {
+						fmt.Fprint(con, "Error registering client: ", err)
+						createJoinChoice = "0"
+						continue
+					}
+					break
+				}
+			}
+
 		}
 	}
 	go HandleWrite(Client)
 	Handlemessage(Client, s)
+}
+
+
+func joinGroup(con net.Conn, s *Service, Client *Client, scanner *bufio.Scanner) *Client {
+	groupName := ""
+	group := NewGroup("default")
+	groupIdx := -1
+	groups := []string{}
+	for groupName := range s.groups {
+		groups = append(groups, groupName)
+	}
+	for i, group := range groups {
+		fmt.Fprint(con, fmt.Sprintf("%d. %s\n", i+1, group))
+	}
+	fmt.Fprint(con, "Enter the number of the group you want join\n")
+	for scanner.Scan() {
+		Idx, err := strconv.Atoi(scanner.Text())
+		groupIdx = Idx
+		if err != nil {
+			fmt.Fprint(con, "Please enter a valid number:\n")
+			groupIdx = -1
+			continue
+		}
+		if groupIdx > 0 && groupIdx <= len(groups) {
+			groupName = groups[groupIdx-1]
+			group = NewGroup(groupName)
+			Client.group = group
+			return Client
+		} else {
+			fmt.Fprint(con, "Please enter a valid number:\n")
+			groupIdx = -1
+			continue
+		}
+	}
+	return Client
+}
+
+func createJoinGroup(con net.Conn, s *Service, Client *Client) *Client {
+	groupName := ""
+	group := NewGroup("default")
+	fmt.Fprint(con, "Enter the name of the group you want to create\n")
+	scanner := bufio.NewScanner(con)
+	for scanner.Scan() {
+		groupName = scanner.Text()
+		if groupName == "" {
+			fmt.Fprint(con, "Please enter a valid name:\n")
+			groupName = ""
+			continue
+		}
+		group = NewGroup(groupName)
+		Client.group = group
+		return Client
+	}
+	return Client
 }
