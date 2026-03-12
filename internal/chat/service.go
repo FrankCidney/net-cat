@@ -45,7 +45,7 @@ type Service struct {
 	done       chan struct{}
 }
 
-func NewService(name string) *Service {
+func NewService() *Service {
 	return &Service{
 		clients:    make(map[string]*Client),
 		groups:     make(map[string]*Group),

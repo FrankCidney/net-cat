@@ -42,7 +42,7 @@ func HandleConnection(con net.Conn, s *Service) {
 	}
 	scanner := bufio.NewScanner(con)
 	for scanner.Scan() {
-		if name != "" {
+		if name == "" {
 			name = scanner.Text()
 			if name == "" {
 				fmt.Fprint(con, "Please enter a valid name:\n")
@@ -98,14 +98,13 @@ func HandleConnection(con net.Conn, s *Service) {
 					}
 				}
 
-
 			} else {
 				fmt.Fprint(con, "Invalid choice. Please enter (1) or (2):\n")
 				continue
+			}
+			break
 		}
-		break
 	}
-}	
 	go HandleWrite(Client)
 	Handlemessage(Client, s)
 }

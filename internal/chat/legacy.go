@@ -3,9 +3,6 @@ package chat
 import (
 	"bufio"
 	"fmt"
-	"net"
-	"strings"
-	"time"
 )
 
 var (
@@ -45,7 +42,6 @@ func register(client *Client, s *Service) error {
 // 	return client, nil
 // }
 
-
 // func HandleRegister(name string, con net.Conn, s *Service) (*Client, error) {
 
 // 	trimmed := strings.TrimSpace(name)
@@ -70,15 +66,10 @@ func Handlemessage(client *Client, s *Service) {
 	scanner := bufio.NewScanner(client.conn)
 	for scanner.Scan() {
 		text := scanner.Text()
-		msg := Message{
-			TimeStamp: time.Now(),
-			Sender:    client.Name,
-			Content:   text,
-		}
 
-		s.Broadcast(msg)
+		s.Broadcast(client, text)
 	}
-		s.Unregister(client)
+	s.Unregister(client)
 }
 
 func format(m Message) string {
@@ -89,6 +80,6 @@ func format(m Message) string {
 
 func HandleWrite(client *Client) {
 	for m := range client.send {
-		fmt.Fprint(client.conn, format(m))	
+		fmt.Fprint(client.conn, format(m))
 	}
 }
