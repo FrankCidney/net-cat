@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -60,14 +61,17 @@ func NewService() *Service {
 
 // Helper function for broadcasting messages. If a client is too slow and their buffer fills
 // it disconnects them by closing their send channel
-func (s *Service) broadcastMessage(msg Message, exclude *Client) {
-	for name, c := range exclude.group.clients {
-		if c == exclude {
+func (s *Service) broadcastMessage(msg Message, client *Client) {
+	for name, c := range client.group.clients {
+		if c == client {
 			continue
 		}
 
+		fmt.Println("In broadcast")
+
 		select {
 		case c.send <- msg:
+			fmt.Println("In broadcast2")
 		default:
 			delete(s.clients, name)
 			delete(c.group.clients, c.name)
@@ -77,19 +81,20 @@ func (s *Service) broadcastMessage(msg Message, exclude *Client) {
 }
 
 // findGroup creates a group with the given groupName if the group doesn't exit
-func (s *Service) findGroup(groupName string) *Group {
+func (s *Service) findGroup(group *Group) *Group {
 	// Check if group exists
-	group, exists := s.groups[groupName]
+	_, exists := s.groups[group.name]
 	if !exists {
 		// If the group doesn't exist, create it
-		group = &Group{
-			name:    groupName,
-			clients: make(map[string]*Client),
-			history: make([]Message, 0),
-		}
+		// group = &Group{
+		// 	name:    groupName,
+		// 	clients: make(map[string]*Client),
+		// 	history: make([]Message, 0),
+		// }
 
 		// Register the created group
-		s.groups[groupName] = group
+		fmt.Println("group in findgroup", group)
+		s.groups[group.name] = group
 	}
 
 	return group
@@ -97,6 +102,7 @@ func (s *Service) findGroup(groupName string) *Group {
 
 func (s *Service) handleRegister(req registerRequest) {
 	client := req.client
+	fmt.Println("req.client.group", req.client.group)
 
 	// Reject duplicate names
 	if _, exists := s.clients[client.name]; exists {
@@ -104,7 +110,7 @@ func (s *Service) handleRegister(req registerRequest) {
 		return
 	}
 
-	group := s.findGroup(client.group.name)
+	group := s.findGroup(client.group)
 
 	// Accept only 10 clients max
 	if len(group.clients) >= 10 {
@@ -135,6 +141,8 @@ func (s *Service) handleRegister(req registerRequest) {
 
 	group.history = append(group.history, msg)
 
+	fmt.Println("In handleregister")
+
 	s.broadcastMessage(msg, client)
 }
 
@@ -143,10 +151,6 @@ func (s *Service) handleUnregister(client *Client) {
 	group := client.group
 
 	if _, ok := s.clients[name]; ok {
-		delete(s.clients, name)
-		delete(group.clients, name)
-		close(client.send)
-
 		// Notify other clients that a client left the chat
 		msg := Message{
 			TimeStamp: time.Now(),
@@ -156,7 +160,11 @@ func (s *Service) handleUnregister(client *Client) {
 
 		group.history = append(group.history, msg)
 
-		s.broadcastMessage(msg, nil)
+		s.broadcastMessage(msg, client)
+
+		delete(s.clients, name)
+		delete(group.clients, name)
+		close(client.send)
 	}
 }
 
@@ -217,9 +225,9 @@ func (s *Service) handleRename(req renameRequest) {
 
 func (s *Service) handleJoinGroup(req joinGroupRequest) {
 	client := req.client
-	groupName := req.groupName
+	// groupName := req.groupName
 
-	group := s.findGroup(groupName)
+	group := s.findGroup(client.group)
 
 	// Accept only 10 clients max in the group
 	if len(group.clients) >= 10 {
@@ -229,8 +237,6 @@ func (s *Service) handleJoinGroup(req joinGroupRequest) {
 
 	// Remove client from their current group
 	if client.group != nil {
-		delete(client.group.clients, client.name)
-
 		leaveMsg := Message{
 			TimeStamp: time.Now(),
 			Sender:    "System",
@@ -238,7 +244,9 @@ func (s *Service) handleJoinGroup(req joinGroupRequest) {
 		}
 
 		client.group.history = append(client.group.history, leaveMsg)
-		s.broadcastMessage(leaveMsg, nil)
+		s.broadcastMessage(leaveMsg, client)
+
+		delete(client.group.clients, client.name)
 	}
 
 	// Add client to the new group
@@ -292,11 +300,14 @@ func (s *Service) Run() {
 }
 
 func (s *Service) Register(client *Client) error {
+	fmt.Println("register client group", client.group)
+
 	req := registerRequest{
 		client: client,
 		resp:   make(chan error),
 	}
 	s.register <- req
+	fmt.Println("In register")
 
 	return <-req.resp
 }
@@ -335,14 +346,15 @@ func (s *Service) Rename(client *Client, newName string) error {
 	return <-req.resp
 }
 
-func (s *Service) GroupList() []string {
-	groups := make([]string, 0)
+func (s *Service) GroupList() (map[string]*Group, []string) {
+	groupMap := s.groups
+	groupList := make([]string, 0)
 	
 	for groupName, _ := range s.groups {
-		groups = append(groups, groupName)
+		groupList = append(groupList, groupName)
 	}
 
-	return groups
+	return groupMap, groupList
 }
 
 // Stop allows for cleanly exiting the Run loop

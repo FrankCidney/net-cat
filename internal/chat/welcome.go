@@ -89,23 +89,24 @@ func HandleConnection(con net.Conn, s *Service) {
 					break
 				}
 			}
-
 		}
 	}
 	go HandleWrite(Client)
 	Handlemessage(Client, s)
 }
 
-
 func joinGroup(con net.Conn, s *Service, Client *Client, scanner *bufio.Scanner) *Client {
 	groupName := ""
 	group := NewGroup("default")
 	groupIdx := -1
-	groups := []string{}
-	for groupName := range s.groups {
-		groups = append(groups, groupName)
-	}
-	for i, group := range groups {
+	// groups := []string{}
+	// for groupName := range s.groups {
+	// 	groups = append(groups, groupName)
+	// }
+
+	groupMap, groupList := s.GroupList()
+
+	for i, group := range groupList {
 		fmt.Fprint(con, fmt.Sprintf("%d. %s\n", i+1, group))
 	}
 	fmt.Fprint(con, "Enter the number of the group you want join\n")
@@ -117,9 +118,10 @@ func joinGroup(con net.Conn, s *Service, Client *Client, scanner *bufio.Scanner)
 			groupIdx = -1
 			continue
 		}
-		if groupIdx > 0 && groupIdx <= len(groups) {
-			groupName = groups[groupIdx-1]
-			group = NewGroup(groupName)
+		if groupIdx > 0 && groupIdx <= len(groupList) {
+			groupName = groupList[groupIdx-1]
+			group = groupMap[groupName]
+			fmt.Println("group", group)
 			Client.group = group
 			return Client
 		} else {
@@ -145,6 +147,7 @@ func createJoinGroup(con net.Conn, s *Service, Client *Client) *Client {
 		}
 		group = NewGroup(groupName)
 		Client.group = group
+		fmt.Println("group in create", Client.group)
 		return Client
 	}
 	return Client
