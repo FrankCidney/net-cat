@@ -63,7 +63,7 @@ func NewService() *Service {
 func (s *Service) broadcastMessage(msg Message, exclude *Client) {
 	for name, c := range exclude.group.clients {
 		if c == exclude {
-			continue
+			continue  
 		}
 
 		select {
@@ -180,8 +180,8 @@ func (s *Service) handleBroadcast(req broadcastRequest) {
 	for _, c := range group.clients {
 		if c.name != msg.Sender {
 			select {
-			case c.send <- msg:
-			default:
+			case c.send <- msg:  
+			default: 
 				delete(s.clients, c.name)
 				close(c.send)
 			}
@@ -301,7 +301,7 @@ func (s *Service) Register(client *Client) error {
 	return <-req.resp
 }
 
-func (s *Service) JoinGroup(client *Client, groupName string) error {
+func (s *Service) JoinGroup(client *Client, groupName string) error { //to be called
 	req := joinGroupRequest{
 		client:    client,
 		groupName: groupName,
@@ -324,7 +324,7 @@ func (s *Service) Broadcast(sender *Client, content string) {
 	s.broadcast <- req
 }
 
-func (s *Service) Rename(client *Client, newName string) error {
+func (s *Service) Rename(client *Client, newName string) error {  //to be called
 	req := renameRequest{
 		client:  client,
 		newName: newName,
