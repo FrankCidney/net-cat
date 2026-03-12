@@ -6,40 +6,62 @@ import (
 	"time"
 )
 
+var (
+	ErrClientLimitExceeded = errors.New("client limit exceeded")
+	ErrNameAlreadyExists   = errors.New("a client with that name already exists")
+)
+
 type registerRequest struct {
 	client *Client
-	resp chan error
+	resp   chan error
+}
+
+type renameRequest struct {
+	client  *Client
+	newName string
+	resp    chan error
+}
+
+type broadcastRequest struct {
+	sender  *Client
+	content string
+}
+
+type joinGroupRequest struct {
+	client    *Client
+	groupName string
+	resp      chan error
 }
 
 type Service struct {
-	clients    map[*Client]struct{}
+	clients map[string]*Client
+	groups  map[string]*Group
+
 	register   chan registerRequest
 	unregister chan *Client
-	broadcast  chan Message
-	history []Message
-	done chan struct{}
+	broadcast  chan broadcastRequest
+	rename     chan renameRequest
+	joinGroup  chan joinGroupRequest
+	done       chan struct{}
 }
 
-func NewService() *Service {
+func NewService(name string) *Service {
 	return &Service{
-		clients: make(map[*Client]struct{}),
-		register: make(chan registerRequest),
+		clients:    make(map[string]*Client),
+		groups:     make(map[string]*Group),
+		register:   make(chan registerRequest),
 		unregister: make(chan *Client),
-		broadcast: make(chan Message),
-		history: make([]Message, 0),
-		done: make(chan struct{}),
+		broadcast:  make(chan broadcastRequest),
+		rename:     make(chan renameRequest),
+		joinGroup:  make(chan joinGroupRequest),
+		done:       make(chan struct{}),
 	}
 }
-
-var (
-	ErrClientLimitExceeded = errors.New("client limit exceeded")
-	ErrNameAlreadyExists = errors.New("a client with that name already exists")
-)
 
 // Helper function for broadcasting messages. If a client is too slow and their buffer fills
 // it disconnects them by closing their send channel
 func (s *Service) broadcastMessage(msg Message, exclude *Client) {
-	for c := range s.clients {
+	for name, c := range exclude.group.clients {
 		if c == exclude {
 			continue
 		}
@@ -47,99 +69,224 @@ func (s *Service) broadcastMessage(msg Message, exclude *Client) {
 		select {
 		case c.send <- msg:
 		default:
-			delete(s.clients, c)
+			delete(s.clients, name)
+			delete(c.group.clients, c.name)
 			close(c.send)
-		}	
+		}
 	}
+}
+
+// findGroup creates a group with the given groupName if the group doesn't exit
+func (s *Service) findGroup(groupName string) *Group {
+	// Check if group exists
+	group, exists := s.groups[groupName]
+	if !exists {
+		// If the group doesn't exist, create it
+		group = &Group{
+			name:    groupName,
+			clients: make(map[string]*Client),
+			history: make([]Message, 0),
+		}
+
+		// Register the created group
+		s.groups[groupName] = group
+	}
+
+	return group
+}
+
+func (s *Service) handleRegister(req registerRequest) {
+	client := req.client
+
+	// Reject duplicate names
+	if _, exists := s.clients[client.name]; exists {
+		req.resp <- ErrNameAlreadyExists
+		return
+	}
+
+	group := s.findGroup(client.group.name)
+
+	// Accept only 10 clients max
+	if len(group.clients) >= 10 {
+		req.resp <- ErrClientLimitExceeded
+		return
+	}
+
+	// Register the client in the clients map
+	s.clients[client.name] = client
+
+	// Add client to the new group
+	group.clients[client.name] = client
+
+	// Reply with a nil error to confirm client was registered
+	req.resp <- nil
+
+	// Send chat history to new client
+	for _, msg := range client.group.history {
+		client.send <- msg
+	}
+
+	// Notify other clients that a new client joined the chat
+	msg := Message{
+		TimeStamp: time.Now(),
+		Sender:    "System",
+		Content:   client.name + " has joined our chat.",
+	}
+
+	group.history = append(group.history, msg)
+
+	s.broadcastMessage(msg, client)
+}
+
+func (s *Service) handleUnregister(client *Client) {
+	name := client.name
+	group := client.group
+
+	if _, ok := s.clients[name]; ok {
+		delete(s.clients, name)
+		delete(group.clients, name)
+		close(client.send)
+
+		// Notify other clients that a client left the chat
+		msg := Message{
+			TimeStamp: time.Now(),
+			Sender:    "System",
+			Content:   name + " has left our chat.",
+		}
+
+		group.history = append(group.history, msg)
+
+		s.broadcastMessage(msg, nil)
+	}
+}
+
+func (s *Service) handleBroadcast(req broadcastRequest) {
+	content := strings.TrimSpace(req.content)
+
+	// Don't broadcast empty messages
+	if content == "" {
+		return
+	}
+
+	msg := Message{
+		TimeStamp: time.Now(),
+		Sender:    req.sender.name,
+		Content:   content,
+	}
+
+	group := req.sender.group
+	group.history = append(group.history, msg)
+
+	for _, c := range group.clients {
+		if c.name != msg.Sender {
+			select {
+			case c.send <- msg:
+			default:
+				delete(s.clients, c.name)
+				close(c.send)
+			}
+		}
+	}
+}
+
+func (s *Service) handleRename(req renameRequest) {
+	client := req.client
+
+	// Reject duplicate names
+	if _, exists := s.clients[client.name]; exists {
+		req.resp <- ErrNameAlreadyExists
+		return
+	}
+
+	oldName := client.name
+	client.name = req.newName
+
+	req.resp <- nil
+
+	// Notify other clients of the name change
+	msg := Message{
+		TimeStamp: time.Now(),
+		Sender:    "System",
+		Content:   oldName + " changed their name to " + req.newName,
+	}
+
+	group := client.group
+	group.history = append(group.history, msg)
+	s.broadcastMessage(msg, client)
+}
+
+func (s *Service) handleJoinGroup(req joinGroupRequest) {
+	client := req.client
+	groupName := req.groupName
+
+	group := s.findGroup(groupName)
+
+	// Accept only 10 clients max in the group
+	if len(group.clients) >= 10 {
+		req.resp <- ErrClientLimitExceeded
+		return
+	}
+
+	// Remove client from their current group
+	if client.group != nil {
+		delete(client.group.clients, client.name)
+
+		leaveMsg := Message{
+			TimeStamp: time.Now(),
+			Sender:    "System",
+			Content:   client.name + " has left our chat.",
+		}
+
+		client.group.history = append(client.group.history, leaveMsg)
+		s.broadcastMessage(leaveMsg, nil)
+	}
+
+	// Add client to the new group
+	client.group = group
+	group.clients[client.name] = client
+
+	// Send history to the joining client
+	for _, msg := range group.history {
+		client.send <- msg
+	}
+
+	joinMsg := Message{
+		TimeStamp: time.Now(),
+		Sender:    "System",
+		Content:   client.name + " joined our chat.",
+	}
+
+	group.history = append(group.history, joinMsg)
+	s.broadcastMessage(joinMsg, client)
 }
 
 // Run runs forever, waiting for specified events to occur, then performs an action
 func (s *Service) Run() {
 	for {
-		select {	
+		select {
 		// The done case allows for cleanly exiting the Run loop. Without this, if you set up graceful shutdown for server, you might leak
 		// goroutines (by forgeting to close the send channels)
 		case <-s.done:
 			// Clean up before exiting
-			for c := range s.clients {
+			for _, c := range s.clients {
 				close(c.send)
 			}
 			return
 
 		case req := <-s.register:
-			client := req.client
-
-			// Reject duplicate names
-			for c := range s.clients {
-				if c.Name == client.Name {
-					req.resp <- ErrNameAlreadyExists
-					continue
-				}
-			}
-
-			// Accept only 10 clients max
-			if len(s.clients) >= 10 {
-				req.resp <- ErrClientLimitExceeded
-				continue				
-			}
-
-			// Register the client in the clients map
-			s.clients[client] = struct{}{}
-
-			// Reply with a nil error to confirm client was registered
-			req.resp <- nil
-
-			// Send chat history to new client
-			for _, msg := range s.history {
-				client.send <- msg
-			}
-
-			// Notify other clients that a new client joined the chat
-			msg := Message{
-				TimeStamp: time.Now(),
-				Sender: "System",
-				Content: client.Name + " has joined our chat.",
-			}
-
-			s.history = append(s.history, msg)
-
-			s.broadcastMessage(msg, client)	
+			s.handleRegister(req)
 
 		case client := <-s.unregister:
-			if _, ok := s.clients[client]; ok {
-				delete(s.clients, client)
-				close(client.send)
-
-				// Notify other clients that a client left the chat
-				msg := Message{
-					TimeStamp: time.Now(),
-					Sender: "System",
-					Content: client.Name + " has left our chat.",
-				}
-				
-				s.history = append(s.history, msg)
-
-				s.broadcastMessage(msg, nil)	
-			} 
+			s.handleUnregister(client)
 
 		case msg := <-s.broadcast:
-			// Don't broadcast empty messages
-			if strings.TrimSpace(msg.Content) == "" {
-				continue
-			}
+			s.handleBroadcast(msg)
 
-			s.history = append(s.history, msg)
+		case req := <-s.rename:
+			s.handleRename(req)
 
-			for c := range s.clients {
-				if c.Name != msg.Sender {
-					select {
-					case c.send <- msg:
-					default:
-						delete(s.clients, c)
-						close(c.send)
-					}
-				}
-			}
+		case req := <-s.joinGroup:
+			s.handleJoinGroup(req)
 		}
 	}
 }
@@ -147,9 +294,20 @@ func (s *Service) Run() {
 func (s *Service) Register(client *Client) error {
 	req := registerRequest{
 		client: client,
-		resp: make(chan error),
+		resp:   make(chan error),
 	}
 	s.register <- req
+
+	return <-req.resp
+}
+
+func (s *Service) JoinGroup(client *Client, groupName string) error {
+	req := joinGroupRequest{
+		client:    client,
+		groupName: groupName,
+		resp:      make(chan error),
+	}
+	s.joinGroup <- req
 
 	return <-req.resp
 }
@@ -158,8 +316,33 @@ func (s *Service) Unregister(client *Client) {
 	s.unregister <- client
 }
 
-func (s *Service) Broadcast(msg Message) {
-	s.broadcast <- msg
+func (s *Service) Broadcast(sender *Client, content string) {
+	req := broadcastRequest{
+		sender:  sender,
+		content: content,
+	}
+	s.broadcast <- req
+}
+
+func (s *Service) Rename(client *Client, newName string) error {
+	req := renameRequest{
+		client:  client,
+		newName: newName,
+		resp:    make(chan error),
+	}
+	s.rename <- req
+
+	return <-req.resp
+}
+
+func (s *Service) GroupList() []string {
+	groups := make([]string, 0)
+	
+	for groupName, _ := range s.groups {
+		groups = append(groups, groupName)
+	}
+
+	return groups
 }
 
 // Stop allows for cleanly exiting the Run loop

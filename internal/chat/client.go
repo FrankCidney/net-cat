@@ -3,15 +3,17 @@ package chat
 import "net"
 
 type Client struct {
-	Name string
+	name string
 	conn net.Conn
 	send chan Message
+	group *Group
 }
 
-func NewClient(name string, conn net.Conn) *Client {
+func NewClient(name string, conn net.Conn, group *Group) *Client {
 	return &Client{
-		Name: name,
+		name: name,
 		conn: conn,
 		send: make(chan Message, 30),
+		group: group,
 	}
 }
