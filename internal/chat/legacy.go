@@ -69,11 +69,9 @@ func Handlemessage(client *Client, s *Service) {
 		text := scanner.Text()
 		if cmd := strings.HasPrefix(text, "/join "); cmd {
 			groupName := strings.Split(text, " ")[1]
-			fmt.Print(groupName)
 			s.JoinGroup(client, groupName)
 		} else if cmd := strings.HasPrefix(text, "/rename "); cmd {
 			Name := strings.Split(text, " ")[1]
-			fmt.Print(Name)
 			s.Rename(client, Name)
 		} else {
 			s.Broadcast(client, text)
@@ -87,7 +85,7 @@ func Handlemessage(client *Client, s *Service) {
 func format(m Message) string {
 	t := m.TimeStamp
 	formatted := t.Format("2006-01-02 15:04:05")
-	return fmt.Sprintf("[%v][%s]:[%s]\n", formatted, m.Sender, m.Content)
+	return fmt.Sprintf("[%v][%s]: [%s]\n", formatted, m.Sender, m.Content)
 }
 
 func HandleWrite(client *Client) {
