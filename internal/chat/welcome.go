@@ -60,15 +60,22 @@ func HandleConnection(con net.Conn, s *Service) {
 			break
 		} else {
 			if createJoinChoice == "0" {
-				fmt.Fprint(con, "Enter 1 to join existing group or 2 to create new group:\n")
-				if !scanner.Scan() {
-					continue
-				}
-				createJoinChoice = scanner.Text()
-				fmt.Print(createJoinChoice == "1")
-				fmt.Print(createJoinChoice, "hellooo")
+				for {  
+                    fmt.Fprint(con, "Enter 1 to join existing group or 2 to create new group:\n")
+                    if !scanner.Scan() {
+                        continue
+                    }
+                    createJoinChoice = scanner.Text()
+                    fmt.Print(createJoinChoice == "1")
+                    fmt.Print(createJoinChoice, "hellooo")
+                    if createJoinChoice == "1" || createJoinChoice == "2" {
+                        break
+                    } else {
+                        fmt.Fprint(con, "Please select a Valid Option\n")
+                        createJoinChoice = "0"
+                    }
+                }
 				if createJoinChoice == "1" {
-					fmt.Print("creating")
 					Client = joinGroup(con, s, Client, scanner)
 					err := register(Client, s)
 					if err != nil {
@@ -76,7 +83,6 @@ func HandleConnection(con net.Conn, s *Service) {
 						createJoinChoice = "0"
 						continue
 					}
-					fmt.Print("joined: ", Client.group)
 					break
 				} else if createJoinChoice == "2" {
 					Client = createJoinGroup(con, s, Client)
@@ -87,7 +93,11 @@ func HandleConnection(con net.Conn, s *Service) {
 						continue
 					}
 					break
-				}
+				} else {
+					fmt.Fprint(con, "Please select a Valid Option\n")
+					createJoinChoice = "0"
+					continue
+				} 
 			}
 		}
 	}
