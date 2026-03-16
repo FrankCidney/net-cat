@@ -2,7 +2,6 @@ package chat
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 )
@@ -67,11 +66,8 @@ func (s *Service) broadcastMessage(msg Message, client *Client) {
 			continue
 		}
 
-		fmt.Println("In broadcast")
-
 		select {
 		case c.send <- msg:
-			fmt.Println("In broadcast2")
 		default:
 			delete(s.clients, name)
 			delete(c.group.clients, c.name)
@@ -85,15 +81,7 @@ func (s *Service) findGroup(group *Group) *Group {
 	// Check if group exists
 	_, exists := s.groups[group.name]
 	if !exists {
-		// If the group doesn't exist, create it
-		// group = &Group{
-		// 	name:    groupName,
-		// 	clients: make(map[string]*Client),
-		// 	history: make([]Message, 0),
-		// }
-
-		// Register the created group
-		fmt.Println("group in findgroup", group)
+		// If the group doesn't exist, add it to the groups map
 		s.groups[group.name] = group
 	}
 
@@ -102,7 +90,6 @@ func (s *Service) findGroup(group *Group) *Group {
 
 func (s *Service) handleRegister(req registerRequest) {
 	client := req.client
-	fmt.Println("req.client.group", req.client.group)
 
 	// Reject duplicate names
 	if _, exists := s.clients[client.name]; exists {
@@ -139,9 +126,7 @@ func (s *Service) handleRegister(req registerRequest) {
 		Content:   client.name + " has joined our chat.",
 	}
 
-	group.history = append(group.history, msg)
-
-	fmt.Println("In handleregister")
+	// group.history = append(group.history, msg)
 
 	s.broadcastMessage(msg, client)
 }
@@ -158,7 +143,7 @@ func (s *Service) handleUnregister(client *Client) {
 			Content:   name + " has left our chat.",
 		}
 
-		group.history = append(group.history, msg)
+		// group.history = append(group.history, msg)
 
 		s.broadcastMessage(msg, client)
 
@@ -201,7 +186,7 @@ func (s *Service) handleRename(req renameRequest) {
 	client := req.client
 
 	// Reject duplicate names
-	if _, exists := s.clients[client.name]; exists {
+	if _, exists := s.clients[req.newName]; exists {
 		req.resp <- ErrNameAlreadyExists
 		return
 	}
@@ -225,9 +210,12 @@ func (s *Service) handleRename(req renameRequest) {
 
 func (s *Service) handleJoinGroup(req joinGroupRequest) {
 	client := req.client
-	// groupName := req.groupName
 
-	group := s.findGroup(client.group)
+	group := s.findGroup(&Group{
+		name:    req.groupName,
+		clients: make(map[string]*Client),
+		history: make([]Message, 0),
+	})
 
 	// Accept only 10 clients max in the group
 	if len(group.clients) >= 10 {
@@ -243,7 +231,7 @@ func (s *Service) handleJoinGroup(req joinGroupRequest) {
 			Content:   client.name + " has left our chat.",
 		}
 
-		client.group.history = append(client.group.history, leaveMsg)
+		// client.group.history = append(client.group.history, leaveMsg)
 		s.broadcastMessage(leaveMsg, client)
 
 		delete(client.group.clients, client.name)
@@ -264,8 +252,11 @@ func (s *Service) handleJoinGroup(req joinGroupRequest) {
 		Content:   client.name + " joined our chat.",
 	}
 
-	group.history = append(group.history, joinMsg)
+	// group.history = append(group.history, joinMsg)
 	s.broadcastMessage(joinMsg, client)
+
+	// Reply with a nil error to confirm client successfully joined the group
+	req.resp <- nil
 }
 
 // Run runs forever, waiting for specified events to occur, then performs an action
@@ -300,14 +291,11 @@ func (s *Service) Run() {
 }
 
 func (s *Service) Register(client *Client) error {
-	fmt.Println("register client group", client.group)
-
 	req := registerRequest{
 		client: client,
 		resp:   make(chan error),
 	}
 	s.register <- req
-	fmt.Println("In register")
 
 	return <-req.resp
 }
