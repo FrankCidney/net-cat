@@ -211,11 +211,22 @@ func (s *Service) handleRename(req renameRequest) {
 func (s *Service) handleJoinGroup(req joinGroupRequest) {
 	client := req.client
 
-	group := s.findGroup(&Group{
-		name:    req.groupName,
-		clients: make(map[string]*Client),
-		history: make([]Message, 0),
-	})
+	group, exists := s.groups[req.groupName]
+	if !exists {
+		// If the group doesn't exist, create it and add it to the groups map
+		group = &Group{
+			name:    req.groupName,
+			clients: make(map[string]*Client),
+			history: make([]Message, 0),
+		}
+		s.groups[group.name] = group
+	}
+
+	// group := s.findGroup(&Group{
+	// 	name:    req.groupName,
+	// 	clients: make(map[string]*Client),
+	// 	history: make([]Message, 0),
+	// })
 
 	// Accept only 10 clients max in the group
 	if len(group.clients) >= 10 {
