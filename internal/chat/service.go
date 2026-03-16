@@ -222,12 +222,6 @@ func (s *Service) handleJoinGroup(req joinGroupRequest) {
 		s.groups[group.name] = group
 	}
 
-	// group := s.findGroup(&Group{
-	// 	name:    req.groupName,
-	// 	clients: make(map[string]*Client),
-	// 	history: make([]Message, 0),
-	// })
-
 	// Accept only 10 clients max in the group
 	if len(group.clients) >= 10 {
 		req.resp <- ErrClientLimitExceeded

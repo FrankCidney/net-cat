@@ -2,7 +2,6 @@ package chat
 
 import (
 	"bufio"
-	// "errors"
 	"fmt"
 	"net"
 	"net-cat/lib/strconv"
