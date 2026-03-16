@@ -5,7 +5,8 @@ import (
 	// "errors"
 	"fmt"
 	"net"
-	"strconv"
+	"net-cat/lib/strconv"
+	"strings"
 )
 
 // this is a function that write the pingWing Message to the user asking him for entering his name, then it scan the name and pass it to the map and to the channel, then it read the history data if exist
@@ -47,6 +48,7 @@ func HandleConnection(con net.Conn, s *Service) {
 				name = ""
 				continue
 			}
+			name = strings.TrimSpace(name)
 			Client.name = name
 		}
 		if len(groups) == 0 {
@@ -57,6 +59,7 @@ func HandleConnection(con net.Conn, s *Service) {
 				createJoinChoice = "0"
 				continue
 			}
+			fmt.Fprint(con, "[YOU SUCCESSFULY CREATED AND JOINED ", Client.group.name, "]\n")
 			break
 		} else {
 			if createJoinChoice == "0" {
@@ -66,8 +69,6 @@ func HandleConnection(con net.Conn, s *Service) {
                         continue
                     }
                     createJoinChoice = scanner.Text()
-                    fmt.Print(createJoinChoice == "1")
-                    fmt.Print(createJoinChoice, "hellooo")
                     if createJoinChoice == "1" || createJoinChoice == "2" {
                         break
                     } else {
@@ -83,6 +84,7 @@ func HandleConnection(con net.Conn, s *Service) {
 						createJoinChoice = "0"
 						continue
 					}
+					fmt.Fprint(con, "[YOU SUCCESSFULY JOINED ", Client.group.name, "]\n")
 					break
 				} else if createJoinChoice == "2" {
 					Client = createJoinGroup(con, s, Client)
@@ -92,6 +94,7 @@ func HandleConnection(con net.Conn, s *Service) {
 						createJoinChoice = "0"
 						continue
 					}
+					fmt.Fprint(con, "[YOU SUCCESSFULY JOINED ", Client.group.name, "]\n")
 					break
 				} else {
 					fmt.Fprint(con, "Please select a Valid Option\n")
@@ -131,7 +134,6 @@ func joinGroup(con net.Conn, s *Service, Client *Client, scanner *bufio.Scanner)
 		if groupIdx > 0 && groupIdx <= len(groupList) {
 			groupName = groupList[groupIdx-1]
 			group = groupMap[groupName]
-			fmt.Println("group", group)
 			Client.group = group
 			return Client
 		} else {
@@ -157,7 +159,6 @@ func createJoinGroup(con net.Conn, s *Service, Client *Client) *Client {
 		}
 		group = NewGroup(groupName)
 		Client.group = group
-		fmt.Println("group in create", Client.group)
 		return Client
 	}
 	return Client
