@@ -203,8 +203,8 @@ func (s *Service) handleRename(req renameRequest) {
 		Content:   oldName + " changed their name to " + req.newName,
 	}
 
-	group := client.group
-	group.history = append(group.history, msg)
+	// group := client.group
+	// group.history = append(group.history, msg)
 	s.broadcastMessage(msg, client)
 }
 
